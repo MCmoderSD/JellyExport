@@ -91,6 +91,11 @@ public sealed class ExportService(
     ILocalizationManager localization,
     ILogger<ExportService> logger) : IHostedService, IDisposable
 {
+    private const long GiB = 1024 * 1024 * 1024;
+
+    /// <summary>No export starts with less free disk space: Jellyfin's database may live on the same disk.</summary>
+    private const long Reserve = 10 * GiB;
+
     private readonly ConcurrentDictionary<string, bool> _workingEncoders = new();
     private readonly CancellationTokenSource _stopping = new();
     private ExportQueue? _queue;
@@ -181,10 +186,21 @@ public sealed class ExportService(
     }
 
     /// <summary>While true, queued jobs wait until exports are deleted or expire.</summary>
-    public bool IsStorageFull() => LimitReached(StoredBytes(), Configuration.StorageLimitGb * 1024 * 1024 * 1024);
+    public bool IsStorageFull() => StorageFull(StoredBytes(), FreeBytes(), Configuration.StorageLimitGb);
+
+    /// <summary>The highest storage limit the disk can hold, or null if its free space is unknown.</summary>
+    public double? MaxStorageLimitGb() => MaxStorageLimit(StoredBytes(), FreeBytes());
 
     /// <summary>A limit of 0 is switched off.</summary>
     public static bool LimitReached(double used, double limit) => limit > 0 && used >= limit;
+
+    // An unknown free space (null) does not block.
+    public static bool StorageFull(long stored, long? free, double limitGb) =>
+        LimitReached(stored, limitGb * GiB) || free < Reserve;
+
+    // What exports already use counts towards the limit, so it is part of what the limit may promise.
+    public static double? MaxStorageLimit(long stored, long? free) =>
+        free is { } bytes ? Math.Max(1, (stored + bytes - Reserve) / GiB) : null;
 
     /// <summary>
     /// Returns the job if its file may be sent. A browser download has no login header: the job token authorizes,
@@ -578,6 +594,20 @@ public sealed class ExportService(
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(e, "Could not delete {File} yet", file);
+        }
+    }
+
+    // Asks for the cache path itself: its root would be the wrong file system for a mounted /cache.
+    private long? FreeBytes()
+    {
+        try
+        {
+            return new DriveInfo(applicationPaths.CachePath).AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(e, "The free space of the cache folder is unknown");
+            return null;
         }
     }
 

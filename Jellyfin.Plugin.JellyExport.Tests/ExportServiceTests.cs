@@ -10,6 +10,8 @@ namespace Jellyfin.Plugin.JellyExport.Tests;
 
 public class ExportServiceTests
 {
+    private const long GiB = 1024 * 1024 * 1024;
+
     private static readonly ExportJob Job = new()
     {
         Id = Guid.NewGuid(),
@@ -44,6 +46,24 @@ public class ExportServiceTests
         user.SetPermission(PermissionKind.EnableContentDownloading, true);
         user.SetPermission(PermissionKind.IsDisabled, true);
         Assert.Equal(404, Refused("secret"));
+    }
+
+    [Theory]
+    [InlineData(0, 50, 0, false)]
+    [InlineData(0, 9, 0, true)] // the reserve holds even with the limit switched off
+    [InlineData(100, 50, 120, false)]
+    [InlineData(120, 50, 120, true)]
+    public void StorageIsFullAtTheLimitOrTheReserve(long storedGb, long freeGb, double limitGb, bool full) =>
+        Assert.Equal(full, ExportService.StorageFull(storedGb * GiB, freeGb * GiB, limitGb));
+
+    [Fact]
+    public void TheLimitCannotPromiseMoreThanTheDiskHolds()
+    {
+        Assert.Equal(40, ExportService.MaxStorageLimit(0, 50 * GiB));
+        Assert.Equal(70, ExportService.MaxStorageLimit(30 * GiB, 50 * GiB));
+        Assert.Equal(1, ExportService.MaxStorageLimit(0, 2 * GiB)); // 0 would mean "no limit"
+        Assert.Null(ExportService.MaxStorageLimit(0, null));
+        Assert.False(ExportService.StorageFull(0, null, 120));
     }
 
     private static ExportService Service(ILibraryManager library, IUserManager users) =>

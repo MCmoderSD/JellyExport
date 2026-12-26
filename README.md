@@ -85,9 +85,10 @@ Per encoder: enabled, minimum, maximum and default CQ. Globally, each switched o
 | Exports running at the same time | 1 | every queued export starts at once (up to 2 GB of RAM each) |
 | Queued or running exports per user (an **Export all** counts as one) | 0 | no limit |
 | Hours finished files are kept | 24 | kept until deleted or the server restarts |
-| Storage for finished files (GB) | 120 | no limit; the disk can fill up |
+| Storage for finished files (GB), at most the free disk space minus 10 GB plus what exports use | 120 | no limit but the free disk space |
 
-While the storage is used up, queued exports wait. Single exports are started before the episodes of an **Export all**.
+While the storage is used up or less than 10 GB of disk space are free, queued exports wait. Single exports are started
+before the episodes of an **Export all**.
 Saved settings keep their values when the plugin is updated.
 
 ## Access control
@@ -113,7 +114,7 @@ Saved settings keep their values when the plugin is updated.
 - Intel Quick Sync only; no other hardware and no software encoding.
 - Decoding, scaling and subtitles run on the CPU; only the encoding runs on the GPU.
 - The queue lives in memory: a server restart cancels running exports and deletes all finished files.
-- The storage limit is checked before an export starts, so a running export can exceed it.
+- The storage limit and the free disk space are checked before an export starts, so a running export can exceed them.
 - After a Jellyfin update the menu entry can be missing until File Transformation supports the new version. The menu
   entries, the header button and the dialogs rely on the web client's markup, which updates can change.
 - Tested on Windows 11 (Intel Arc B390) with generated media and three anime episodes (AV1 sources, PGS and ASS

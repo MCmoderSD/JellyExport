@@ -38,6 +38,8 @@ public sealed record BatchCreated(int Count, int Skipped);
 
 public sealed record EncoderStatus(string Id, string Label, bool Available);
 
+public sealed record StorageStatus(double? MaxLimitGb);
+
 /// <summary>Turns an <see cref="ExportException"/> into its status code with a plain text message.</summary>
 public sealed class ExportExceptionFilterAttribute : ExceptionFilterAttribute
 {
@@ -148,6 +150,10 @@ public class ExportController(
         var working = await exports.TestEncodersAsync(true, cancellationToken);
         return Ok(VideoEncoder.All.Select(e => new EncoderStatus(e.Id, e.Label, working[e])));
     }
+
+    [HttpGet("Storage")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult<StorageStatus> GetStorage() => new StorageStatus(exports.MaxStorageLimitGb());
 
     // API keys have no user, so there would be nothing to check the access against.
     private async Task<User> GetUserAsync() =>

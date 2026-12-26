@@ -27,6 +27,7 @@
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" id="JellyExportStorageLimitGb" type="number" min="0" step="any" required label="Storage limit for finished files (GB)" />
+                        <div class="fieldDescription" id="JellyExportStorageHint">No new export starts while less than 10 GB of disk space are free.</div>
                     </div>
 
                     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
@@ -74,6 +75,15 @@
                         });
                         limits.forEach(function (l) { find(l).value = config[l]; });
                         Dashboard.hideLoadingMsg();
+
+                        ApiClient.getJSON(ApiClient.getUrl('JellyExport/Storage')).then(function (storage) {
+                            if (!storage.MaxLimitGb) { return; } // the server does not know its free space
+                            var limit = find('StorageLimitGb');
+                            limit.max = storage.MaxLimitGb;
+                            if (Number(limit.value) > storage.MaxLimitGb) { limit.value = storage.MaxLimitGb; }
+                            find('StorageHint').textContent = 'At most ' + storage.MaxLimitGb +
+                                ' GB: the free disk space minus 10 GB, plus what exports use now. No new export starts while less than 10 GB are free, also with 0.';
+                        });
                     });
 
                     // Runs a short test encode per codec on the server.
