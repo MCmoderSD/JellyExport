@@ -96,6 +96,9 @@ public sealed class ExportService(
     /// <summary>No export starts with less free disk space: Jellyfin's database may live on the same disk.</summary>
     private const long Reserve = 10 * GiB;
 
+    /// <summary>Jellyfin's cache cleanup deletes files after 30 days, so nothing can be kept longer.</summary>
+    private const double MaxRetentionHours = 30 * 24;
+
     private readonly ConcurrentDictionary<string, bool> _workingEncoders = new();
     private readonly CancellationTokenSource _stopping = new();
     private ExportQueue? _queue;
@@ -201,6 +204,10 @@ public sealed class ExportService(
     // What exports already use counts towards the limit, so it is part of what the limit may promise.
     public static double? MaxStorageLimit(long stored, long? free) =>
         free is { } bytes ? Math.Max(1, (stored + bytes - Reserve) / GiB) : null;
+
+    /// <summary>One hour to 30 days. 0 meant "keep until deleted" in version 0.1.0, so it becomes the maximum.</summary>
+    public static double EffectiveRetentionHours(double configured) =>
+        configured > 0 ? Math.Clamp(configured, 1, MaxRetentionHours) : MaxRetentionHours;
 
     /// <summary>
     /// Returns the job if its file may be sent. A browser download has no login header: the job token authorizes,
@@ -551,14 +558,9 @@ public sealed class ExportService(
 
     private void Sweep()
     {
-        var hours = Configuration.RetentionHours;
-        if (hours > 0)
-        {
-            Jobs.Expire(DateTime.UtcNow - TimeSpan.FromHours(hours));
-        }
-
+        Jobs.Expire(DateTime.UtcNow - TimeSpan.FromHours(EffectiveRetentionHours(Configuration.RetentionHours)));
         DeleteOrphans();
-        Jobs.Schedule(); // picks up a raised concurrency limit
+        Jobs.Schedule(); // picks up a raised concurrency limit or freed disk space
     }
 
     // Deletes export files no job refers to. A file locked by a running download is retried on the next sweep.

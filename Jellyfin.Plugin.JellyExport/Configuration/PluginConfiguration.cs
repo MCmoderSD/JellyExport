@@ -22,14 +22,14 @@ public class PluginConfiguration : BasePluginConfiguration
 
     public EncoderSettings H264 { get; set; } = new();
 
-    // 0 switches a limit off.
+    // 0 switches a limit off, except for the retention time; storage keeps a cap of its own.
 
     public int MaxConcurrentJobs { get; set; } = 1;
 
     /// <summary>Gets or sets the number of exports one user may have queued or running.</summary>
     public int MaxJobsPerUser { get; set; }
 
-    /// <summary>Gets or sets how long finished files are kept; 0 keeps them until they are deleted.</summary>
+    /// <summary>Gets or sets how long finished files are kept, from 1 to 720 hours.</summary>
     public double RetentionHours { get; set; } = 24;
 
     public double StorageLimitGb { get; set; } = 120;

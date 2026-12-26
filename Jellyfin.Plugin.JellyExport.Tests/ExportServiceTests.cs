@@ -66,6 +66,14 @@ public class ExportServiceTests
         Assert.False(ExportService.StorageFull(0, null, 120));
     }
 
+    [Theory]
+    [InlineData(24, 24)]
+    [InlineData(0, 720)]
+    [InlineData(0.5, 1)]
+    [InlineData(1000, 720)]
+    public void FilesAreKeptBetweenOneHourAndThirtyDays(double configured, double effective) =>
+        Assert.Equal(effective, ExportService.EffectiveRetentionHours(configured));
+
     private static ExportService Service(ILibraryManager library, IUserManager users) =>
         new(null!, null!, library, users, null!, null!, null!, null!, null!, null!, null!);
 

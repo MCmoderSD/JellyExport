@@ -78,13 +78,13 @@ Vision) is not kept. Burned-in subtitles are lowered to the brightness of SDR wh
 
 ## Settings
 
-Per encoder: enabled, minimum, maximum and default CQ. Globally, each switched off by 0:
+Per encoder: enabled, minimum, maximum and default CQ. Globally, where 0 switches a limit off:
 
 | Limit | Default | With 0 |
 | --- | --- | --- |
 | Exports running at the same time | 1 | every queued export starts at once (up to 2 GB of RAM each) |
 | Queued or running exports per user (an **Export all** counts as one) | 0 | no limit |
-| Hours finished files are kept | 24 | kept until deleted or the server restarts |
+| Hours finished files are kept (1 to 720, Jellyfin's cache cleanup deletes older files) | 24 | not possible |
 | Storage for finished files (GB), at most the free disk space minus 10 GB plus what exports use | 120 | no limit but the free disk space |
 
 While the storage is used up or less than 10 GB of disk space are free, queued exports wait. Single exports are started
