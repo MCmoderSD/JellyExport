@@ -20,7 +20,8 @@ It adds **Export** below **Download** in the item menu of the web UI, **Export a
    - `https://www.iamparadox.dev/jellyfin/plugins/manifest.json` (File Transformation)
    - `https://github.com/MCmoderSD/JellyExport/releases/latest/download/manifest.json`
 2. Install **File Transformation** and **JellyExport** from the catalog.
-3. Restart Jellyfin and reload the browser tab.
+3. Restart Jellyfin, then reload the web page with **Ctrl+F5** (Cmd+Shift+R on a Mac). After a normal reload the
+   browser can keep its cached page, and **Export** stays missing.
 4. Open **Dashboard → Plugins → JellyExport** and check which encoders are reported as available.
 
 Without the repository: unzip `JellyExport_<version>.zip` from the
@@ -77,16 +78,18 @@ Vision) is not kept. Burned-in subtitles are lowered to the brightness of SDR wh
 
 ## Settings
 
-Per encoder: enabled, minimum, maximum and default CQ. Globally, each switched off by 0:
+Per encoder: enabled, minimum, maximum and default CQ. Globally, where 0 switches a limit off:
 
 | Limit | Default | With 0 |
 | --- | --- | --- |
 | Exports running at the same time | 1 | every queued export starts at once (up to 2 GB of RAM each) |
 | Queued or running exports per user (an **Export all** counts as one) | 0 | no limit |
-| Hours finished files are kept | 24 | kept until deleted or the server restarts |
-| Storage for finished files (GB) | 120 | no limit; the disk can fill up |
+| Hours finished files are kept (1 to 720, Jellyfin's cache cleanup deletes older files) | 24 | not possible |
+| Storage for finished files (GB), at most the free disk space minus 10 GB plus what exports use | 120 | no limit but the free disk space |
 
-While the storage is used up, queued exports wait. Single exports are started before the episodes of an **Export all**.
+While the storage is used up or less than 10 GB of disk space are free, queued exports wait. Single exports are started
+before the episodes of an **Export all**. **Delete all exports** on the settings page cancels and deletes the exports of
+all users.
 Saved settings keep their values when the plugin is updated.
 
 ## Access control
@@ -112,7 +115,7 @@ Saved settings keep their values when the plugin is updated.
 - Intel Quick Sync only; no other hardware and no software encoding.
 - Decoding, scaling and subtitles run on the CPU; only the encoding runs on the GPU.
 - The queue lives in memory: a server restart cancels running exports and deletes all finished files.
-- The storage limit is checked before an export starts, so a running export can exceed it.
+- The storage limit and the free disk space are checked before an export starts, so a running export can exceed them.
 - After a Jellyfin update the menu entry can be missing until File Transformation supports the new version. The menu
   entries, the header button and the dialogs rely on the web client's markup, which updates can change.
 - Tested on Windows 11 (Intel Arc B390) with generated media and three anime episodes (AV1 sources, PGS and ASS

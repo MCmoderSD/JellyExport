@@ -14,7 +14,7 @@
                     <div id="JellyExportEncoders"></div>
 
                     <h3>Limits</h3>
-                    <p>Set a limit to 0 to switch it off.</p>
+                    <p>Set a limit to 0 to switch it off. This does not apply to the hours, and the storage limit keeps its cap.</p>
                     <div class="inputContainer">
                         <input is="emby-input" id="JellyExportMaxConcurrentJobs" type="number" min="0" max="8" required label="Exports running at the same time" />
                         <div class="fieldDescription">With 0 every queued export starts at once; each can need up to 2 GB of RAM.</div>
@@ -23,13 +23,16 @@
                         <input is="emby-input" id="JellyExportMaxJobsPerUser" type="number" min="0" max="100" required label="Queued or running exports per user (Export all counts as one)" />
                     </div>
                     <div class="inputContainer">
-                        <input is="emby-input" id="JellyExportRetentionHours" type="number" min="0" step="any" required label="Keep finished files (hours)" />
+                        <input is="emby-input" id="JellyExportRetentionHours" type="number" min="1" max="720" step="any" required label="Keep finished files (hours)" />
+                        <div class="fieldDescription">From 1 to 720 (30 days); Jellyfin's cache cleanup deletes older files.</div>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" id="JellyExportStorageLimitGb" type="number" min="0" step="any" required label="Storage limit for finished files (GB)" />
+                        <div class="fieldDescription" id="JellyExportStorageHint">No new export starts while less than 10 GB of disk space are free.</div>
                     </div>
 
                     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                    <button is="emby-button" type="button" id="JellyExportDeleteAll" class="raised button-delete block"><span>Delete all exports</span></button>
                 </form>
             </div>
         </div>
@@ -73,7 +76,19 @@
                             showValues(e[0]);
                         });
                         limits.forEach(function (l) { find(l).value = config[l]; });
+                        // A saved value outside its range would block "Save" for every setting. 0 meant "keep" in 0.1.0.
+                        var hours = Number(find('RetentionHours').value);
+                        find('RetentionHours').value = hours > 0 ? Math.min(Math.max(hours, 1), 720) : 720;
                         Dashboard.hideLoadingMsg();
+
+                        ApiClient.getJSON(ApiClient.getUrl('JellyExport/Storage')).then(function (storage) {
+                            if (!storage.MaxLimitGb) { return; } // the server does not know its free space
+                            var limit = find('StorageLimitGb');
+                            limit.max = storage.MaxLimitGb;
+                            if (Number(limit.value) > storage.MaxLimitGb) { limit.value = storage.MaxLimitGb; }
+                            find('StorageHint').textContent = 'At most ' + storage.MaxLimitGb +
+                                ' GB: the free disk space minus 10 GB, plus what exports use now. No new export starts while less than 10 GB are free, also with 0.';
+                        });
                     });
 
                     // Runs a short test encode per codec on the server.
@@ -84,6 +99,13 @@
                             find(key + 'Status').textContent = status.Available ? '– available' : '– not available on this server';
                         });
                     });
+                });
+
+                find('DeleteAll').addEventListener('click', function () {
+                    if (!window.confirm('Delete the exports of all users? Running and queued exports are cancelled.')) { return; }
+                    ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('JellyExport/Exports') }).then(
+                        function () { Dashboard.alert('All exports were deleted.'); },
+                        function () { Dashboard.alert('Deleting the exports failed.'); });
                 });
 
                 page.querySelector('#JellyExportConfigForm').addEventListener('submit', function (event) {
