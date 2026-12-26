@@ -1,0 +1,24 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test -c Release
+      - run: dotnet publish Jellyfin.Plugin.JellyExport -c Release -o artifacts/publish
+      - run: python3 scripts/package.py "$GITHUB_REF_NAME"
+      # Not a prerelease: the repository URL points at releases/latest, which skips those.
+      - run: gh release create "$GITHUB_REF_NAME" artifacts/release/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file artifacts/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
