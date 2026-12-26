@@ -1,0 +1,13 @@
+---
+name: "JellyExport"
+guid: "91b8aa57-5662-4ff3-9582-32a14aa1bf45"
+version: "0.1.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Export movies and episodes as smaller MP4 files with burned-in subtitles"
+description: "Adds Export to the item menu. The server re-encodes with Intel Quick Sync and offers the MP4 for download."
+category: "General"
+owner: "MCmoderSD"
+artifacts:
+  - "Jellyfin.Plugin.JellyExport.dll"
+changelog: "First release: Export and Export all with burned-in subtitles, AV1, HEVC and H.264 on Intel Quick Sync. Tested on Windows with an Arc B390; Linux and the Arc A380 are untested."
