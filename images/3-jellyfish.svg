@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="460" y1="60" x2="820" y2="460">
+      <stop offset="0" stop-color="#c97be0"/>
+      <stop offset="1" stop-color="#00a4dc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="#0d1020"/>
+  <path d="M460 270 C460 140 545 65 640 65 C735 65 820 140 820 270 Q790 248 760 270 Q730 292 700 270 Q670 248 640 270 Q610 292 580 270 Q550 248 520 270 Q490 292 460 270 Z" fill="url(#g)"/>
+  <circle cx="590" cy="180" r="16" fill="#0d1020"/>
+  <circle cx="690" cy="180" r="16" fill="#0d1020"/>
+  <g fill="none" stroke="url(#g)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M520 298 C485 338 555 385 515 440"/>
+    <path d="M760 298 C795 338 725 385 765 440"/>
+    <path d="M640 310 V450"/>
+    <path d="M585 400 L640 455 L695 400"/>
+  </g>
+  <text x="640" y="610" text-anchor="middle" font-family="'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="124" font-weight="700" fill="#fff">JellyExport</text>
+</svg>
