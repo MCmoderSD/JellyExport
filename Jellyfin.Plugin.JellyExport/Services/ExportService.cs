@@ -99,7 +99,8 @@ public sealed class ExportService(
     /// <summary>Jellyfin's cache cleanup deletes files after 30 days, so nothing can be kept longer.</summary>
     private const double MaxRetentionHours = 30 * 24;
 
-    private readonly ConcurrentDictionary<string, bool> _workingEncoders = new();
+    // Per ffmpeg, device and codec. A failure is only remembered briefly, so a repaired setup shows up again.
+    private readonly ConcurrentDictionary<string, (bool Works, DateTime Until)> _encoderTests = new();
     private readonly CancellationTokenSource _stopping = new();
     private ExportQueue? _queue;
 
@@ -247,21 +248,27 @@ public sealed class ExportService(
     public static bool TokenMatches(ExportJob job, string? token) =>
         token is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(job.Token), Encoding.UTF8.GetBytes(token));
 
-    /// <summary>Runs a short test encode per encoder. Only successes are remembered.</summary>
+    /// <summary>Runs a short test encode per encoder. Without <paramref name="retest"/>, disabled ones are not tested.</summary>
     public async Task<IReadOnlyDictionary<VideoEncoder, bool>> TestEncodersAsync(bool retest, CancellationToken cancellationToken)
     {
         var device = DeviceArguments();
         var result = new Dictionary<VideoEncoder, bool>();
         foreach (var encoder in VideoEncoder.All)
         {
+            if (!retest && !encoder.Settings(Configuration).Enabled)
+            {
+                result[encoder] = false; // not offered anyway
+                continue;
+            }
+
             var key = $"{mediaEncoder.EncoderPath}|{string.Join(' ', device)}|{encoder.Id}";
-            var works = !retest && _workingEncoders.ContainsKey(key);
-            if (!works)
+            if (retest || !_encoderTests.TryGetValue(key, out var test) || test.Until <= DateTime.UtcNow)
             {
                 List<string> args = ["-hide_banner", "-nostdin", "-loglevel", "error", .. device];
                 args.AddRange(["-f", "lavfi", "-i", "color=s=640x360:d=1", "-vf", "format=" + encoder.PixelFormat, "-c:v", encoder.Id, "-frames:v", "5", "-f", "null", "-"]);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                var works = false;
                 try
                 {
                     var (exitCode, _, errors) = await RunProcessAsync(mediaEncoder.EncoderPath, args, null, timeout.Token);
@@ -276,17 +283,11 @@ public sealed class ExportService(
                     logger.LogWarning(e, "Testing encoder {Encoder} failed", encoder.Id);
                 }
 
-                if (works)
-                {
-                    _workingEncoders[key] = true;
-                }
-                else
-                {
-                    _workingEncoders.TryRemove(key, out _);
-                }
+                test = (works, works ? DateTime.MaxValue : DateTime.UtcNow.AddMinutes(5));
+                _encoderTests[key] = test;
             }
 
-            result[encoder] = works;
+            result[encoder] = test.Works;
         }
 
         return result;
