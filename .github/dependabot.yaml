@@ -1,0 +1,21 @@
+version: 2
+updates:
+
+  # GitHub Actions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+
+  # NuGet
+  - package-ecosystem: nuget
+    directories:
+      - /Jellyfin.Plugin.JellyExport
+      - /Jellyfin.Plugin.JellyExport.Tests
+    schedule:
+      interval: daily
+    groups:
+      jellyfin:
+        patterns: ["Jellyfin.*"]
+      other:
+        patterns: ["*"]
