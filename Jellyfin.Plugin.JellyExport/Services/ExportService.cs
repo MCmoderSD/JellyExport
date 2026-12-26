@@ -529,10 +529,7 @@ public sealed class ExportService(
         if (stream.IsExternal && !stream.Path.EndsWith(".mks", StringComparison.OrdinalIgnoreCase))
         {
             path = stream.Path;
-            if (!string.IsNullOrEmpty(stream.Language))
-            {
-                charset = await subtitleEncoder.GetSubtitleFileCharacterSet(stream, stream.Language, source, cancellationToken);
-            }
+            charset = await subtitleEncoder.GetSubtitleFileCharacterSet(stream, stream.Language ?? string.Empty, source, cancellationToken);
         }
         else
         {
