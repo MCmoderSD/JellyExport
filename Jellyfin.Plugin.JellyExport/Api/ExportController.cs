@@ -1,6 +1,4 @@
-using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Entities;
-using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.JellyExport.Services;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Library;
@@ -58,8 +56,7 @@ public sealed class ExportExceptionFilterAttribute : ExceptionFilterAttribute
 [ExportExceptionFilter]
 public class ExportController(
     ExportService exports,
-    IAuthorizationContext authorizationContext,
-    IUserManager userManager) : ControllerBase
+    IAuthorizationContext authorizationContext) : ControllerBase
 {
     [HttpGet("ClientScript")]
     [AllowAnonymous]
@@ -86,7 +83,7 @@ public class ExportController(
             throw new ExportException(400, error);
         }
 
-        return JobDto.From(exports.Enqueue(user.Id, request with { MediaSourceId = options.MediaSourceId }));
+        return JobDto.From(exports.Jobs.Add(user.Id, [request with { MediaSourceId = options.MediaSourceId }])[0]);
     }
 
     [HttpGet("Folders/{itemId}/Options")]
@@ -106,7 +103,7 @@ public class ExportController(
         }
 
         var requests = episodes.Select(e => BatchOptions.ForEpisode(e, request, e.Name)).ToList();
-        exports.EnqueueBatch(user.Id, requests, name);
+        exports.Jobs.Add(user.Id, requests, name);
         return new BatchCreated(requests.Count, options.Skipped);
     }
 
@@ -115,7 +112,7 @@ public class ExportController(
     public async Task<ActionResult> DeleteBatch(Guid id, [FromQuery] bool includeFinished)
     {
         var user = await GetUserAsync();
-        return exports.RemoveBatch(user.Id, id, includeFinished) ? NoContent() : NotFound();
+        return exports.Jobs.RemoveBatch(user.Id, id, includeFinished) ? NoContent() : NotFound();
     }
 
     [HttpGet("Jobs")]
@@ -123,9 +120,9 @@ public class ExportController(
     public async Task<ActionResult<IEnumerable<JobDto>>> GetJobs()
     {
         var user = await GetUserAsync();
-        var positions = exports.QueuePositions();
+        var positions = exports.Jobs.Positions();
         var full = exports.IsStorageFull();
-        return Ok(exports.ForUser(user.Id).Select(j => JobDto.From(j, positions.TryGetValue(j.Id, out var p) ? p : null, full)));
+        return Ok(exports.Jobs.ForUser(user.Id).Select(j => JobDto.From(j, positions.TryGetValue(j.Id, out var p) ? p : null, full)));
     }
 
     [HttpDelete("Jobs/{id}")]
@@ -133,27 +130,14 @@ public class ExportController(
     public async Task<ActionResult> DeleteJob(Guid id)
     {
         var user = await GetUserAsync();
-        return exports.Remove(user.Id, id) ? NoContent() : NotFound();
+        return exports.Jobs.Remove(user.Id, id) ? NoContent() : NotFound();
     }
 
-    // Browser downloads send no login header: the job token authorizes, then the owner's rights are checked again.
     [HttpGet("Jobs/{id}/Download")]
     [AllowAnonymous]
     public ActionResult Download(Guid id, [FromQuery] string? token)
     {
-        var job = exports.Find(id);
-        if (job is not { State: JobState.Completed } || !ExportService.TokenMatches(job, token))
-        {
-            return NotFound();
-        }
-
-        var user = userManager.GetUserById(job.UserId);
-        if (user is null || user.HasPermission(PermissionKind.IsDisabled))
-        {
-            return NotFound();
-        }
-
-        exports.CheckAccess(user, job.Request.ItemId);
+        var job = exports.CheckDownload(exports.Jobs.Find(id), token);
         return PhysicalFile(exports.OutputPath(job), "video/mp4", job.FileName, true);
     }
 

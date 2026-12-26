@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.JellyExport.Configuration;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Configuration;
@@ -75,7 +77,7 @@ public sealed class ExportException(int statusCode, string message) : Exception(
     public int StatusCode { get; } = statusCode;
 }
 
-/// <summary>Queue, ffmpeg processes and temporary files. Jobs live in memory only.</summary>
+/// <summary>ffmpeg processes and temporary files. Jobs live in memory only.</summary>
 public sealed class ExportService(
     IApplicationPaths applicationPaths,
     IServerConfigurationManager serverConfiguration,
@@ -89,16 +91,18 @@ public sealed class ExportService(
     ILocalizationManager localization,
     ILogger<ExportService> logger) : IHostedService, IDisposable
 {
-    private readonly ConcurrentDictionary<Guid, ExportJob> _jobs = new();
     private readonly ConcurrentDictionary<string, bool> _workingEncoders = new();
-    private readonly Lock _gate = new();
     private readonly CancellationTokenSource _stopping = new();
-    private long _sequence;
+    private ExportQueue? _queue;
 
     private static PluginConfiguration Configuration => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
     // Our own folder: Jellyfin empties its transcode folder on its own.
     private string Folder => Path.Combine(applicationPaths.CachePath, "jellyexport");
+
+    public ExportQueue Jobs => LazyInitializer.EnsureInitialized(
+        ref _queue,
+        () => new ExportQueue(() => Configuration, IsStorageFull, RunJobAsync, job => TryDelete(OutputPath(job))));
 
     public string OutputPath(ExportJob job) => Path.Combine(Folder, job.Id.ToString("N") + ".mp4");
 
@@ -112,14 +116,7 @@ public sealed class ExportService(
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         await _stopping.CancelAsync();
-        var jobs = _jobs.Values.ToList();
-        foreach (var job in jobs)
-        {
-            await job.Cancellation.CancelAsync();
-        }
-
-        await Task.WhenAll(jobs.Select(j => j.Task)).WaitAsync(cancellationToken);
-        _jobs.Clear();
+        await Jobs.StopAsync(cancellationToken);
         DeleteOrphans();
     }
 
@@ -183,116 +180,29 @@ public sealed class ExportService(
             : throw new ExportException(400, "There is no episode you can export here.");
     }
 
-    /// <summary>Queues an export. The request must already be validated against <see cref="ExportOptions"/>.</summary>
-    public ExportJob Enqueue(Guid userId, ExportRequest request) => Add(userId, [request], null)[0];
-
-    /// <summary>Queues all episodes of an "Export all". Together they count as one export towards the user's limit.</summary>
-    public IReadOnlyList<ExportJob> EnqueueBatch(Guid userId, IReadOnlyList<ExportRequest> requests, string name) =>
-        Add(userId, requests, name);
-
-    public ExportJob? Find(Guid id) => _jobs.GetValueOrDefault(id);
-
-    public IReadOnlyList<ExportJob> ForUser(Guid userId) =>
-        _jobs.Values.Where(j => j.UserId == userId).OrderBy(j => j.Order).ToList();
-
-    /// <summary>1 for the job that starts next, and so on, over all users.</summary>
-    public IReadOnlyDictionary<Guid, int> QueuePositions() =>
-        Queue().Select((job, index) => (job.Id, index)).ToDictionary(p => p.Id, p => p.index + 1);
-
     /// <summary>While true, queued jobs wait until exports are deleted or expire.</summary>
     public bool IsStorageFull() => LimitReached(StoredBytes(), Configuration.StorageLimitGb * 1024 * 1024 * 1024);
 
     /// <summary>A limit of 0 is switched off.</summary>
     public static bool LimitReached(double used, double limit) => limit > 0 && used >= limit;
 
-    /// <summary>Removes the user's jobs of one "Export all"; finished files only if asked to.</summary>
-    public bool RemoveBatch(Guid userId, Guid batchId, bool includeFinished)
+    /// <summary>
+    /// Returns the job if its file may be sent. A browser download has no login header: the job token authorizes,
+    /// then the owner's rights are checked again.
+    /// </summary>
+    public ExportJob CheckDownload(ExportJob? job, string? token)
     {
-        lock (_gate)
+        if (job is not { State: JobState.Completed }
+            || !TokenMatches(job, token)
+            || userManager.GetUserById(job.UserId) is not { } user
+            || user.HasPermission(PermissionKind.IsDisabled))
         {
-            var jobs = _jobs.Values
-                .Where(j => j.UserId == userId && j.BatchId == batchId)
-                .Where(j => includeFinished || j.State is JobState.Queued or JobState.Running)
-                .ToList();
-            foreach (var job in jobs)
-            {
-                Discard(job);
-            }
-
-            Schedule(); // only now, so none of the removed jobs gets started in between
-            return jobs.Count > 0;
+            throw new ExportException(404, "Not found.");
         }
+
+        CheckAccess(user, job.Request.ItemId);
+        return job;
     }
-
-    /// <summary>Cancels and forgets one of the user's own jobs and deletes its file.</summary>
-    public bool Remove(Guid userId, Guid id)
-    {
-        lock (_gate)
-        {
-            if (!_jobs.TryGetValue(id, out var job) || job.UserId != userId)
-            {
-                return false;
-            }
-
-            Discard(job);
-            Schedule();
-            return true;
-        }
-    }
-
-    // Must be called while holding _gate.
-    private void Discard(ExportJob job)
-    {
-        _jobs.TryRemove(job.Id, out _);
-        job.Cancellation.Cancel();
-        TryDelete(OutputPath(job));
-    }
-
-    private IReadOnlyList<ExportJob> Add(Guid userId, IReadOnlyList<ExportRequest> requests, string? batchName)
-    {
-        lock (_gate)
-        {
-            var limit = Configuration.MaxJobsPerUser;
-            var active = _jobs.Values
-                .Where(j => j.UserId == userId && j.State is JobState.Queued or JobState.Running)
-                .Select(j => j.BatchId ?? j.Id)
-                .Distinct()
-                .Count();
-            if (LimitReached(active, limit))
-            {
-                throw new ExportException(409, $"You already have {limit} exports queued or running.");
-            }
-
-            if (IsStorageFull())
-            {
-                throw new ExportException(409, "The export storage is full. Delete finished exports or try again later.");
-            }
-
-            Guid? batchId = batchName is null ? null : Guid.NewGuid();
-            var jobs = requests.Select(request => new ExportJob
-            {
-                Id = Guid.NewGuid(),
-                UserId = userId,
-                Request = request,
-                FileName = ExportFileName.Sanitize(request.Name) + ".mp4",
-                Token = RandomNumberGenerator.GetHexString(48),
-                Order = ++_sequence,
-                BatchId = batchId,
-                BatchName = batchName
-            }).ToList();
-            foreach (var job in jobs)
-            {
-                _jobs[job.Id] = job;
-            }
-
-            Schedule();
-            return jobs;
-        }
-    }
-
-    // Single exports go before "Export all" jobs, so a whole series does not block everyone else.
-    private IEnumerable<ExportJob> Queue() =>
-        _jobs.Values.Where(j => j.State == JobState.Queued).OrderBy(j => j.BatchId is not null).ThenBy(j => j.Order);
 
     private ExportOptions Options(BaseItem item, string name, MediaSourceInfo source, IReadOnlyDictionary<VideoEncoder, bool> working) =>
         ExportOptions.Build(
@@ -391,33 +301,9 @@ public sealed class ExportService(
         return (item, source);
     }
 
-    // Must be called while holding _gate.
-    private void Schedule()
-    {
-        if (_stopping.IsCancellationRequested)
-        {
-            return;
-        }
-
-        // shortcut: checked before each job starts, so a running one can overshoot. Check during encoding if disk space gets tight.
-        if (IsStorageFull())
-        {
-            return;
-        }
-
-        var limit = Configuration.MaxConcurrentJobs;
-        var free = limit > 0 ? limit - _jobs.Values.Count(j => j.State == JobState.Running) : int.MaxValue;
-        foreach (var job in Queue().Take(Math.Max(0, free)).ToList())
-        {
-            job.State = JobState.Running;
-            job.Task = Task.Run(() => RunJobAsync(job));
-        }
-    }
-
-    private async Task RunJobAsync(ExportJob job)
+    private async Task<JobState> RunJobAsync(ExportJob job)
     {
         var output = OutputPath(job);
-        var state = JobState.Failed;
         try
         {
             var cancellationToken = job.Cancellation.Token;
@@ -438,7 +324,7 @@ public sealed class ExportService(
 
             job.Size = new FileInfo(output).Length;
             job.Progress = 100;
-            state = JobState.Completed;
+            return JobState.Completed;
         }
         catch (OperationCanceledException) when (job.Cancellation.IsCancellationRequested)
         {
@@ -450,15 +336,8 @@ public sealed class ExportService(
             job.Error = e is ExportException ? e.Message : "The export failed. See the server log for details.";
             TryDelete(output);
         }
-        finally
-        {
-            lock (_gate)
-            {
-                job.Finished = DateTime.UtcNow;
-                job.State = state;
-                Schedule();
-            }
-        }
+
+        return JobState.Failed;
     }
 
     private async Task<(ExportSpec Spec, long DurationTicks)> PrepareAsync(ExportJob job, string output, CancellationToken cancellationToken)
@@ -659,18 +538,11 @@ public sealed class ExportService(
         var hours = Configuration.RetentionHours;
         if (hours > 0)
         {
-            var expired = DateTime.UtcNow - TimeSpan.FromHours(hours);
-            foreach (var job in _jobs.Values.Where(j => j.Finished < expired))
-            {
-                _jobs.TryRemove(job.Id, out _);
-            }
+            Jobs.Expire(DateTime.UtcNow - TimeSpan.FromHours(hours));
         }
 
         DeleteOrphans();
-        lock (_gate)
-        {
-            Schedule(); // picks up a raised concurrency limit
-        }
+        Jobs.Schedule(); // picks up a raised concurrency limit
     }
 
     // Deletes export files no job refers to. A file locked by a running download is retried on the next sweep.
@@ -685,7 +557,7 @@ public sealed class ExportService(
 
             foreach (var file in Directory.EnumerateFiles(Folder, "*.mp4"))
             {
-                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && !_jobs.ContainsKey(id))
+                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && Jobs.Find(id) is null)
                 {
                     TryDelete(file);
                 }
