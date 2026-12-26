@@ -1,0 +1,12 @@
+# Build
+bin/
+obj/
+artifacts/
+
+# Rider
+.idea/
+*.user
+
+# Local
+samples/
+testenv/
