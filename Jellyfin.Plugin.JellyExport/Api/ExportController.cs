@@ -155,6 +155,15 @@ public class ExportController(
     [Authorize(Policy = Policies.RequiresElevation)]
     public ActionResult<StorageStatus> GetStorage() => new StorageStatus(exports.MaxStorageLimitGb());
 
+    /// <summary>Cancels and deletes the exports of all users.</summary>
+    [HttpDelete("Exports")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult DeleteAll()
+    {
+        exports.Jobs.RemoveAll();
+        return NoContent();
+    }
+
     // API keys have no user, so there would be nothing to check the access against.
     private async Task<User> GetUserAsync() =>
         (await authorizationContext.GetAuthorizationInfo(HttpContext)).User

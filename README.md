@@ -88,7 +88,8 @@ Per encoder: enabled, minimum, maximum and default CQ. Globally, where 0 switche
 | Storage for finished files (GB), at most the free disk space minus 10 GB plus what exports use | 120 | no limit but the free disk space |
 
 While the storage is used up or less than 10 GB of disk space are free, queued exports wait. Single exports are started
-before the episodes of an **Export all**.
+before the episodes of an **Export all**. **Delete all exports** on the settings page cancels and deletes the exports of
+all users.
 Saved settings keep their values when the plugin is updated.
 
 ## Access control

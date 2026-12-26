@@ -84,6 +84,19 @@ public class ExportQueueTests
     }
 
     [Fact]
+    public void RemoveAllDeletesEveryonesJobs()
+    {
+        Add(Alice);
+        AddBatch(Bob);
+
+        _queue.RemoveAll();
+
+        Assert.Empty(_queue.ForUser(Alice));
+        Assert.Empty(_queue.ForUser(Bob));
+        Assert.Equal(3, _deleted.Count);
+    }
+
+    [Fact]
     public async Task ForgetsJobsThatFinishedBeforeTheCutoff()
     {
         var job = Add(Alice);

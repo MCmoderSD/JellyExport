@@ -32,6 +32,7 @@
                     </div>
 
                     <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                    <button is="emby-button" type="button" id="JellyExportDeleteAll" class="raised button-delete block"><span>Delete all exports</span></button>
                 </form>
             </div>
         </div>
@@ -98,6 +99,13 @@
                             find(key + 'Status').textContent = status.Available ? '– available' : '– not available on this server';
                         });
                     });
+                });
+
+                find('DeleteAll').addEventListener('click', function () {
+                    if (!window.confirm('Delete the exports of all users? Running and queued exports are cancelled.')) { return; }
+                    ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('JellyExport/Exports') }).then(
+                        function () { Dashboard.alert('All exports were deleted.'); },
+                        function () { Dashboard.alert('Deleting the exports failed.'); });
                 });
 
                 page.querySelector('#JellyExportConfigForm').addEventListener('submit', function (event) {

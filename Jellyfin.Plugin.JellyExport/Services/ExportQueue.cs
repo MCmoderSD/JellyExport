@@ -108,6 +108,18 @@ public sealed class ExportQueue(
         }
     }
 
+    /// <summary>For admins: cancels and deletes the jobs of all users.</summary>
+    public void RemoveAll()
+    {
+        lock (_gate)
+        {
+            foreach (var job in _jobs.Values.ToList())
+            {
+                Discard(job);
+            }
+        }
+    }
+
     /// <summary>Forgets jobs that finished before the given time. Their files are then orphans.</summary>
     public void Expire(DateTime before)
     {
