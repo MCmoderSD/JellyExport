@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JellyExport</title>
+</head>
+<body>
+    <div id="JellyExportConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="JellyExportConfigForm">
+                    <h2>JellyExport</h2>
+                    <p>CQ is the quality value of Intel Quick Sync (1-51). Lower looks better and gives larger files.</p>
+                    <div id="JellyExportEncoders"></div>
+
+                    <h3>Limits</h3>
+                    <p>Set a limit to 0 to switch it off.</p>
+                    <div class="inputContainer">
+                        <input is="emby-input" id="JellyExportMaxConcurrentJobs" type="number" min="0" max="8" required label="Exports running at the same time" />
+                        <div class="fieldDescription">With 0 every queued export starts at once; each can need up to 2 GB of RAM.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" id="JellyExportMaxJobsPerUser" type="number" min="0" max="100" required label="Queued or running exports per user (Export all counts as one)" />
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" id="JellyExportRetentionHours" type="number" min="0" step="any" required label="Keep finished files (hours)" />
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" id="JellyExportStorageLimitGb" type="number" min="0" step="any" required label="Storage limit for finished files (GB)" />
+                    </div>
+
+                    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                </form>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '91b8aa57-5662-4ff3-9582-32a14aa1bf45';
+                var page = document.querySelector('#JellyExportConfigPage');
+                var encoders = [['Av1', 'av1_qsv', 'AV1'], ['Hevc', 'hevc_qsv', 'HEVC'], ['H264', 'h264_qsv', 'AVC']];
+                var values = ['MinQuality', 'MaxQuality', 'DefaultQuality'];
+                var labels = ['Minimum CQ', 'Maximum CQ', 'Default CQ'];
+                var limits = ['MaxConcurrentJobs', 'MaxJobsPerUser', 'RetentionHours', 'StorageLimitGb'];
+                var find = function (id) { return page.querySelector('#JellyExport' + id); };
+
+                // A disabled codec has nothing to set up. Disabling the hidden fields keeps them from blocking "Save".
+                var showValues = function (key) {
+                    var enabled = find(key + 'Enabled').checked;
+                    find(key + 'Values').style.display = enabled ? '' : 'none';
+                    values.forEach(function (v) { find(key + v).disabled = !enabled; });
+                };
+
+                page.querySelector('#JellyExportEncoders').innerHTML = encoders.map(function (e) {
+                    return '<h3>' + e[2] + ' (' + e[1] + ') <span id="JellyExport' + e[0] + 'Status"></span></h3>' +
+                        '<label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="JellyExport' + e[0] + 'Enabled" /><span>Enabled</span></label>' +
+                        '<div id="JellyExport' + e[0] + 'Values">' +
+                        values.map(function (v, i) {
+                            return '<div class="inputContainer"><input is="emby-input" type="number" min="1" max="51" required id="JellyExport' +
+                                e[0] + v + '" label="' + labels[i] + '" /></div>';
+                        }).join('') + '</div>';
+                }).join('');
+
+                encoders.forEach(function (e) {
+                    find(e[0] + 'Enabled').addEventListener('change', function () { showValues(e[0]); });
+                });
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        encoders.forEach(function (e) {
+                            find(e[0] + 'Enabled').checked = config[e[0]].Enabled;
+                            values.forEach(function (v) { find(e[0] + v).value = config[e[0]][v]; });
+                            showValues(e[0]);
+                        });
+                        limits.forEach(function (l) { find(l).value = config[l]; });
+                        Dashboard.hideLoadingMsg();
+                    });
+
+                    // Runs a short test encode per codec on the server.
+                    encoders.forEach(function (e) { find(e[0] + 'Status').textContent = '– testing…'; });
+                    ApiClient.getJSON(ApiClient.getUrl('JellyExport/Encoders')).then(function (result) {
+                        result.forEach(function (status) {
+                            var key = encoders.filter(function (e) { return e[1] === status.Id; })[0][0];
+                            find(key + 'Status').textContent = status.Available ? '– available' : '– not available on this server';
+                        });
+                    });
+                });
+
+                page.querySelector('#JellyExportConfigForm').addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        encoders.forEach(function (e) {
+                            config[e[0]].Enabled = find(e[0] + 'Enabled').checked;
+                            if (config[e[0]].Enabled) { // hidden values stay as they were
+                                values.forEach(function (v) { config[e[0]][v] = Number(find(e[0] + v).value); });
+                            }
+                        });
+                        limits.forEach(function (l) { config[l] = Number(find(l).value); });
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
+                    });
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
