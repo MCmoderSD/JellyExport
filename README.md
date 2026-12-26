@@ -20,7 +20,8 @@ It adds **Export** below **Download** in the item menu of the web UI, **Export a
    - `https://www.iamparadox.dev/jellyfin/plugins/manifest.json` (File Transformation)
    - `https://github.com/MCmoderSD/JellyExport/releases/latest/download/manifest.json`
 2. Install **File Transformation** and **JellyExport** from the catalog.
-3. Restart Jellyfin and reload the browser tab.
+3. Restart Jellyfin, then reload the web page with **Ctrl+F5** (Cmd+Shift+R on a Mac). After a normal reload the
+   browser can keep its cached page, and **Export** stays missing.
 4. Open **Dashboard → Plugins → JellyExport** and check which encoders are reported as available.
 
 Without the repository: unzip `JellyExport_<version>.zip` from the
