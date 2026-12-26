@@ -676,17 +676,24 @@ public sealed class ExportService(
     // Deletes export files no job refers to. A file locked by a running download is retried on the next sweep.
     private void DeleteOrphans()
     {
-        if (!Directory.Exists(Folder))
+        try
         {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(Folder, "*.mp4"))
-        {
-            if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && !_jobs.ContainsKey(id))
+            if (!Directory.Exists(Folder))
             {
-                TryDelete(file);
+                return;
             }
+
+            foreach (var file in Directory.EnumerateFiles(Folder, "*.mp4"))
+            {
+                if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && !_jobs.ContainsKey(id))
+                {
+                    TryDelete(file);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(e, "Could not clean up {Folder}", Folder); // must not stop the server from starting
         }
     }
 
