@@ -185,7 +185,7 @@ public sealed class ExportService(
         }
 
         return episodes.Count > 0
-            ? (BatchOptions.Build(item.Id, episodes, skipped), episodes, batchName)
+            ? (BatchOptions.Build(episodes, skipped), episodes, batchName)
             : throw new ExportException(400, "There is no episode you can export here.");
     }
 

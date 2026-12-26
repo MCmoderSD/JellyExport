@@ -28,7 +28,7 @@ public class BatchExportTests
         new(Guid.NewGuid(), "source", "name", defaultAudio, defaultSubtitle, false, audio, subtitles,
             heights.Select(h => new ResolutionOption(h, h.ToString())).ToList(), [Av1]);
 
-    private static BatchOptions Options() => BatchOptions.Build(Guid.NewGuid(), [Complete, Sparse], 1);
+    private static BatchOptions Options() => BatchOptions.Build([Complete, Sparse], 1);
 
     [Fact]
     public void OffersEveryLanguageWithTheNumberOfEpisodesThatHaveIt()
@@ -70,8 +70,8 @@ public class BatchExportTests
         var known = Complete with { VideoBitrate = 2_000_000 };
         var request = Request with { OriginalBitrate = true };
 
-        Assert.Equal(1, BatchOptions.Build(Guid.NewGuid(), [known, Sparse], 0).WithBitrate);
-        Assert.Null(BatchOptions.Build(Guid.NewGuid(), [known, Sparse], 0).Validate(request));
+        Assert.Equal(1, BatchOptions.Build([known, Sparse], 0).WithBitrate);
+        Assert.Null(BatchOptions.Build([known, Sparse], 0).Validate(request));
         Assert.NotNull(Options().Validate(request));
         Assert.True(BatchOptions.ForEpisode(known, request, "a").OriginalBitrate);
         Assert.False(BatchOptions.ForEpisode(Sparse, request, "b").OriginalBitrate);

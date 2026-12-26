@@ -27,7 +27,6 @@ public sealed record BatchRequest
 
 /// <summary>What the "Export all" dialog may offer for a series or season.</summary>
 public sealed record BatchOptions(
-    Guid ItemId,
     int EpisodeCount,
     int Skipped,
     IReadOnlyList<TrackChoice> Audio,
@@ -41,7 +40,7 @@ public sealed record BatchOptions(
     public const string Default = "default";
     public const string None = "none";
 
-    public static BatchOptions Build(Guid itemId, IReadOnlyList<ExportOptions> episodes, int skipped)
+    public static BatchOptions Build(IReadOnlyList<ExportOptions> episodes, int skipped)
     {
         var count = episodes.Count;
         var audio = new List<TrackChoice> { new(Default, "Default of each episode", count) };
@@ -64,7 +63,7 @@ public sealed record BatchOptions(
         // An HDR episode's codec labels say what happens to HDR.
         var encoders = (episodes.FirstOrDefault(e => e.IsHdr) ?? episodes[0]).Encoders;
 
-        return new BatchOptions(itemId, count, skipped, audio, subtitles, resolutions, encoders)
+        return new BatchOptions(count, skipped, audio, subtitles, resolutions, encoders)
         {
             WithBitrate = episodes.Count(e => e.VideoBitrate is not null)
         };

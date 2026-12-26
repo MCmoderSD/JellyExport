@@ -34,9 +34,9 @@ public sealed record JobDto(
         job.State == JobState.Queued ? queuePosition : null);
 }
 
-public sealed record BatchCreated(int Count, int Skipped);
+public sealed record BatchCreated(int Count);
 
-public sealed record EncoderStatus(string Id, string Label, bool Available);
+public sealed record EncoderStatus(string Id, bool Available);
 
 public sealed record StorageStatus(double? MaxLimitGb);
 
@@ -106,7 +106,7 @@ public class ExportController(
 
         var requests = episodes.Select(e => BatchOptions.ForEpisode(e, request, e.Name)).ToList();
         exports.Jobs.Add(user.Id, requests, name);
-        return new BatchCreated(requests.Count, options.Skipped);
+        return new BatchCreated(requests.Count);
     }
 
     [HttpDelete("Batches/{id}")]
@@ -148,7 +148,7 @@ public class ExportController(
     public async Task<ActionResult<IEnumerable<EncoderStatus>>> GetEncoders(CancellationToken cancellationToken)
     {
         var working = await exports.TestEncodersAsync(true, cancellationToken);
-        return Ok(VideoEncoder.All.Select(e => new EncoderStatus(e.Id, e.Label, working[e])));
+        return Ok(VideoEncoder.All.Select(e => new EncoderStatus(e.Id, working[e])));
     }
 
     [HttpGet("Storage")]
